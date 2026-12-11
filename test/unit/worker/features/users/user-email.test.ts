@@ -1,4 +1,4 @@
-import { sendPasswordSetupEmail } from "@worker/features/users/email";
+import { sendPasswordSetupEmail, sendSignInResetNotice } from "@worker/features/users/email";
 import type { WorkerEnv } from "@worker/lib/env";
 import { describe, expect, it, vi } from "vitest";
 
@@ -72,6 +72,78 @@ describe("user onboarding email", () => {
     expect(message.text).toContain("A password reset was requested");
     expect(message.text).toContain("Reset password:");
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("tells a person who reset their sign-in, without the temporary password", async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: "<reset-notice@example.com>" });
+    const db = database({
+      onboarding: { method: "temporary_password", status: "pending" },
+      sender: { address: "support@example.com" },
+      run: vi.fn()
+    });
+
+    await expect(
+      sendSignInResetNotice(environment(db, send), {
+        user: { id: "user-3", email: "person@gmail.com", name: "Avery" },
+        actor: { email: "admin@gmail.com", name: "Sam <Admin>" },
+        resetAt: "2026-12-11T12:00:00.000Z"
+      })
+    ).resolves.toBe(true);
+
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: { name: "HQBase", email: "support@example.com" },
+        subject: "Your HQBase sign-in was reset",
+        to: "person@gmail.com"
+      })
+    );
+    const message = send.mock.calls[0]?.[0] as { html: string; text: string };
+    expect(message.text).toContain("Sam <Admin> (admin@gmail.com) reset your HQBase sign-in");
+    expect(message.text).toContain("2026-12-11T12:00:00.000Z");
+    expect(message.text).toContain("contact a workspace owner");
+    expect(message.html).toContain("Sam &lt;Admin&gt;");
+    expect(message.html).not.toContain("Sam <Admin>");
+  });
+
+  it("reports a reset notice that could not be sent", async () => {
+    const noSender = vi.fn();
+    await expect(
+      sendSignInResetNotice(
+        environment(
+          database({
+            onboarding: { method: "temporary_password", status: "pending" },
+            sender: null,
+            run: vi.fn()
+          }),
+          noSender
+        ),
+        {
+          user: { id: "user-3", email: "person@gmail.com", name: "Avery" },
+          actor: { email: "admin@gmail.com", name: "Sam" },
+          resetAt: "2026-12-11T12:00:00.000Z"
+        }
+      )
+    ).resolves.toBe(false);
+    expect(noSender).not.toHaveBeenCalled();
+
+    const failing = vi.fn().mockRejectedValue(new Error("Sending is unavailable."));
+    await expect(
+      sendSignInResetNotice(
+        environment(
+          database({
+            onboarding: { method: "temporary_password", status: "pending" },
+            sender: { address: "support@example.com" },
+            run: vi.fn()
+          }),
+          failing
+        ),
+        {
+          user: { id: "user-3", email: "person@gmail.com", name: "Avery" },
+          actor: { email: "admin@gmail.com", name: "Sam" },
+          resetAt: "2026-12-11T12:00:00.000Z"
+        }
+      )
+    ).resolves.toBe(false);
   });
 });
 

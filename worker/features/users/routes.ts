@@ -10,6 +10,7 @@ import { parseWith } from "../../lib/validation";
 import { recordAudit } from "../audit/service";
 import { ignoreMailEventFailure, publishUserMailEvent } from "../events/service";
 
+import { sendSignInResetNotice } from "./email";
 import { listUsers, setWorkspaceUserRole } from "./queries";
 import {
   createWorkspaceUser,
@@ -115,6 +116,11 @@ userRoutes.post("/:id/reset-sign-in", async (c) => {
   requireOwnerForOwnerTarget(authContext.user.role, target.role);
 
   const result = await resetUserSignIn(c.env, c.req.raw, authContext.user.id, userId);
+  const notified = await sendSignInResetNotice(c.env, {
+    user: result.user,
+    actor: authContext.user,
+    resetAt: new Date().toISOString()
+  });
   await recordAudit(c.env.DB, {
     correlationId: c.get("correlationId"),
     actorType: "user",
@@ -123,7 +129,7 @@ userRoutes.post("/:id/reset-sign-in", async (c) => {
     resourceType: "user",
     resourceId: userId,
     outcome: "success",
-    metadata: {}
+    metadata: { notified }
   });
   return c.json(result);
 });

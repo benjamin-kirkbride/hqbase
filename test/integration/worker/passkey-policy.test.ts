@@ -170,6 +170,15 @@ describe("workspace passkey policy", () => {
       user: { passwordSetupRequired: boolean };
     };
     expect(user.passwordSetupRequired).toBe(true);
+    const audit = await env.DB.prepare(
+      `SELECT metadata_json FROM audit_events
+       WHERE action = 'user.sign-in.reset' AND resource_id = ?
+       ORDER BY rowid DESC LIMIT 1`
+    )
+      .bind(member.id)
+      .first<{ metadata_json: string }>();
+    // The test workspace has no sending mailbox, so the audit record shows that no notice went out.
+    expect(JSON.parse(audit?.metadata_json ?? "{}")).toEqual({ notified: false });
 
     expect((await member.browser.fetch("/api/me")).status).toBe(401);
     expect((await new TestBrowser().signInWithPasskey(passkey)).status).toBe(401);

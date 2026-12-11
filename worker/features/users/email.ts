@@ -63,6 +63,46 @@ export async function sendPasswordSetupEmail(
   }
 }
 
+/**
+ * Tells a person that someone reset their sign-in. The person who resets sign-in receives a
+ * temporary password for the account, so this notice keeps a takeover from staying silent. It does
+ * not contain the temporary password. Returns false when no sending mailbox is ready or the send
+ * fails; the reset stays in effect and the audit record shows the result.
+ */
+export async function sendSignInResetNotice(
+  env: WorkerEnv,
+  input: {
+    user: PasswordEmailUser;
+    actor: { email: string; name: string };
+    resetAt: string;
+  }
+): Promise<boolean> {
+  const sender = await invitationSender(env.DB);
+  if (!sender) return false;
+
+  const greeting = input.user.name.trim() ? `Hi ${input.user.name.trim()},` : "Hi,";
+  const actor = input.actor.name.trim()
+    ? `${input.actor.name.trim()} (${input.actor.email})`
+    : input.actor.email;
+  const lines = [
+    `${actor} reset your HQBase sign-in at ${input.resetAt}.`,
+    "HQBase removed your passkeys and signed you out everywhere. The person who reset your sign-in received a temporary password for your account.",
+    "If you did not expect this, contact a workspace owner now."
+  ];
+  try {
+    await env.MAIL_SENDER.send({
+      from: { name: "HQBase", email: sender },
+      to: input.user.email,
+      subject: "Your HQBase sign-in was reset",
+      text: [greeting, "", ...lines].join("\n"),
+      html: [greeting, ...lines].map((line) => `<p>${escapeHtml(line)}</p>`).join("\n")
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function invitationSender(db: D1Database): Promise<string | null> {
   const row = await getRow<{ address: string }>(
     db,
