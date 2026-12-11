@@ -6,7 +6,7 @@ import type { WorkspaceRole } from "../lib/validation";
 import { parseWith, workspaceRoleSchema } from "../lib/validation";
 
 import { createAuth } from "./auth";
-import { isPasswordSetupRequired } from "./password-setup";
+import { readSignInGate } from "./passkey-state";
 
 const betterSessionSchema = z.object({
   session: z.object({
@@ -61,7 +61,7 @@ async function getAuthContext(env: WorkerEnv, request: Request): Promise<AuthCon
 export async function requireAuthContext(
   env: WorkerEnv,
   request: Request,
-  options: { allowPasswordSetupRequired?: boolean } = {}
+  options: { allowPasswordSetupRequired?: boolean; allowPasskeyEnrollmentRequired?: boolean } = {}
 ): Promise<AuthContext> {
   const authContext = await getAuthContext(env, request);
   if (!authContext) {
@@ -73,10 +73,18 @@ export async function requireAuthContext(
   ) {
     throw new AppError("ORIGIN_FORBIDDEN", "Request origin is not allowed.", 403);
   }
-  if (
-    !options.allowPasswordSetupRequired &&
-    (await isPasswordSetupRequired(env.DB, authContext.user.id))
-  ) {
+  if (options.allowPasswordSetupRequired && options.allowPasskeyEnrollmentRequired) {
+    return authContext;
+  }
+  const gate = await readSignInGate(env.DB, authContext.user.id);
+  if (!options.allowPasskeyEnrollmentRequired && gate.passkeyEnrollmentRequired) {
+    throw new AppError(
+      "PASSKEY_ENROLLMENT_REQUIRED",
+      "Add a passkey before using this workspace.",
+      403
+    );
+  }
+  if (!options.allowPasswordSetupRequired && gate.passwordSetupRequired) {
     throw new AppError(
       "PASSWORD_SETUP_REQUIRED",
       "Replace your temporary password before using this workspace.",

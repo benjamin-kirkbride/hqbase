@@ -1,3 +1,4 @@
+import { passwordSignInStatement } from "../../auth/passkey-state";
 import {
   createManagedUser,
   requestPasswordSetupEmail,
@@ -96,6 +97,49 @@ export async function regenerateTemporaryPassword(
   }
   const temporaryPassword = generateTemporaryPassword();
   await setManagedUserPassword(env, request, user.id, temporaryPassword);
+  return { user, temporaryPassword };
+}
+
+/**
+ * Recovers a person who lost their passkeys or password. HQBase removes every passkey, sign-in
+ * session, and offline grant, turns password sign-in on, and issues a temporary password. If the
+ * workspace requires passkeys, the person adds a new passkey after the next sign-in.
+ */
+export async function resetUserSignIn(
+  env: WorkerEnv,
+  request: Request,
+  actorId: string,
+  userId: string
+): Promise<{ user: WorkspaceUser; temporaryPassword: string }> {
+  const temporaryPassword = generateTemporaryPassword();
+  await setManagedUserPassword(env, request, userId, temporaryPassword);
+  const timestamp = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM passkey WHERE userId = ?").bind(userId),
+    passwordSignInStatement(env.DB, userId, true, timestamp),
+    env.DB.prepare(
+      `INSERT INTO user_onboarding
+       (user_id, method, status, created_by, invitation_sent_at, completed_at, created_at, updated_at)
+       VALUES (?, 'temporary_password', 'pending', ?, NULL, NULL, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         method = 'temporary_password',
+         status = 'pending',
+         created_by = excluded.created_by,
+         invitation_sent_at = NULL,
+         completed_at = NULL,
+         updated_at = excluded.updated_at`
+    ).bind(userId, actorId, timestamp, timestamp),
+    env.DB.prepare(
+      "DELETE FROM verification WHERE value = ? AND identifier LIKE 'reset-password:%'"
+    ).bind(userId),
+    env.DB.prepare("DELETE FROM oauthAccessToken WHERE userId = ?").bind(userId),
+    env.DB.prepare("DELETE FROM oauthRefreshToken WHERE userId = ?").bind(userId),
+    env.DB.prepare("DELETE FROM oauthConsent WHERE userId = ?").bind(userId),
+    env.DB.prepare("DELETE FROM deviceCode WHERE userId = ?").bind(userId),
+    env.DB.prepare('DELETE FROM "session" WHERE userId = ?').bind(userId)
+  ]);
+  const user = await findWorkspaceUser(env.DB, userId);
+  if (!user) throw new AppError("USER_NOT_FOUND", "User not found.", 404);
   return { user, temporaryPassword };
 }
 

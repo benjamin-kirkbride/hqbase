@@ -22,6 +22,8 @@ import { attachmentRoutes, messageRoutes } from "../features/messages/routes";
 import { notificationRoutes } from "../features/notifications/routes";
 import { oauthConnectionRoutes } from "../features/oauth-connections/routes";
 import { operationRoutes } from "../features/operations/routes";
+import { passkeyRoutes } from "../features/passkeys/routes";
+import { passkeySignInRoutes } from "../features/passkeys/sign-in-routes";
 import { searchRoutes } from "../features/search/routes";
 import { sendRoutes } from "../features/send/routes";
 import { sessionControlRoutes } from "../features/sessions/routes";
@@ -77,6 +79,8 @@ apiRoutes.notFound((c) => {
 apiRoutes.route("/api/health", healthRoutes);
 apiRoutes.route("/api/setup", setupRoutes);
 apiRoutes.route("/api/me", meRoutes);
+apiRoutes.route("/api/passkeys", passkeySignInRoutes);
+apiRoutes.route("/api/passkeys", passkeyRoutes);
 apiRoutes.route("/api/audit", auditRoutes);
 apiRoutes.route("/api/contacts", contactRoutes);
 apiRoutes.route("/api/domains", domainRoutes);
@@ -129,6 +133,12 @@ apiRoutes.all("/api/auth/*", async (c) => {
   // in-process via worker/auth/user-actions.ts and never traverse this HTTP
   // route, so blocking it here does not affect them.
   if (pathname.startsWith("/api/auth/admin/")) {
+    return c.json(errorBody("FORBIDDEN", "This endpoint is not available directly."), 403);
+  }
+
+  // The passkey plugin endpoints run only through /api/passkeys, which adds HQBase session,
+  // recent sign-in, last-passkey, policy, audit, and rate-limit rules.
+  if (pathname.startsWith("/api/auth/passkey/")) {
     return c.json(errorBody("FORBIDDEN", "This endpoint is not available directly."), 403);
   }
 

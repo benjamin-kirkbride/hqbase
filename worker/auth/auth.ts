@@ -1,4 +1,5 @@
 import { oauthDeviceAuthorization, oauthProvider } from "@better-auth/oauth-provider";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins";
@@ -13,6 +14,7 @@ import {
   oauthConsents,
   oauthRefreshTokens,
   oauthResources,
+  passkeys,
   sessions,
   users,
   verifications
@@ -22,6 +24,7 @@ import { sendPasswordSetupEmail } from "../features/users/email";
 import type { WorkerEnv } from "../lib/env";
 import { adminRole, memberRole, ownerRole } from "./access";
 import { hashOAuthToken } from "./oauth-token";
+import { passkeyPluginOptions, rejectDisabledPasswordSignIn } from "./passkey-options";
 import { completePasswordSetup } from "./password-setup";
 
 const passwordSetupTokenLifetimeSeconds = 7 * 24 * 60 * 60;
@@ -61,6 +64,7 @@ export function createAuth(
         oauthConsent: oauthConsents,
         oauthRefreshToken: oauthRefreshTokens,
         oauthResource: oauthResources,
+        passkey: passkeys,
         session: sessions,
         user: users,
         verification: verifications
@@ -68,6 +72,9 @@ export function createAuth(
       transaction: false
     }),
     disabledPaths: ["/token"],
+    hooks: {
+      before: rejectDisabledPasswordSignIn(env)
+    },
     secret: env.BETTER_AUTH_SECRET,
     ...(backgroundTaskHandler
       ? { advanced: { backgroundTasks: { handler: backgroundTaskHandler } } }
@@ -155,7 +162,8 @@ export function createAuth(
         expiresIn: "15m",
         interval: "5s",
         verificationUri: "/device"
-      })
+      }),
+      passkey(passkeyPluginOptions(baseURL))
     ]
   });
 }

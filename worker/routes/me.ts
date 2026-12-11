@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { readSignInGate } from "../auth/passkey-state";
 import { completePasswordSetup, isPasswordSetupRequired } from "../auth/password-setup";
 import { requireAuthContext } from "../auth/session";
 import { changeCurrentUserPassword } from "../auth/user-actions";
@@ -20,12 +21,15 @@ const updateMeSchema = z.object({
 
 meRoutes.get("/", async (c) => {
   const authContext = await requireAuthContext(c.env, c.req.raw, {
-    allowPasswordSetupRequired: true
+    allowPasswordSetupRequired: true,
+    allowPasskeyEnrollmentRequired: true
   });
+  const gate = await readSignInGate(c.env.DB, authContext.user.id);
   return c.json({
     ...authContext.user,
     defaultFromMailboxId: await getDefaultFromMailboxId(c.env.DB, authContext.user.id),
-    passwordSetupRequired: await isPasswordSetupRequired(c.env.DB, authContext.user.id)
+    passwordSetupRequired: gate.passwordSetupRequired,
+    passkeyEnrollmentRequired: gate.passkeyEnrollmentRequired
   });
 });
 

@@ -14,7 +14,8 @@ import { listUsers, setWorkspaceUserRole } from "./queries";
 import {
   createWorkspaceUser,
   regenerateTemporaryPassword,
-  resendWorkspaceInvitation
+  resendWorkspaceInvitation,
+  resetUserSignIn
 } from "./service";
 import { createUserSchema, updateUserSchema } from "./validation";
 
@@ -90,6 +91,37 @@ userRoutes.post("/:id/temporary-password", async (c) => {
     action: "user.temporary-password.regenerate",
     resourceType: "user",
     resourceId: result.user.id,
+    outcome: "success",
+    metadata: {}
+  });
+  return c.json(result);
+});
+
+userRoutes.post("/:id/reset-sign-in", async (c) => {
+  const authContext = await requireAuthContext(c.env, c.req.raw);
+  requireRole(authContext, ["owner", "admin"]);
+  requireRecentSession(authContext, undefined, "Sign in again before you reset sign-in.");
+  const userId = c.req.param("id");
+  if (userId === authContext.user.id) {
+    throw new AppError(
+      "SELF_SIGN_IN_RESET",
+      "You cannot reset your own sign-in. Ask another owner or admin.",
+      409
+    );
+  }
+  const target = await getUserRole(c.env.DB, userId);
+  if (!target) throw new AppError("USER_NOT_FOUND", "User not found.", 404);
+  if (target.banned) throw new AppError("USER_REMOVED", "Restore this user first.", 409);
+  requireOwnerForOwnerTarget(authContext.user.role, target.role);
+
+  const result = await resetUserSignIn(c.env, c.req.raw, authContext.user.id, userId);
+  await recordAudit(c.env.DB, {
+    correlationId: c.get("correlationId"),
+    actorType: "user",
+    actorId: authContext.user.id,
+    action: "user.sign-in.reset",
+    resourceType: "user",
+    resourceId: userId,
     outcome: "success",
     metadata: {}
   });
