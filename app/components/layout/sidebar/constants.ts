@@ -3,6 +3,7 @@ import {
   PiArchive,
   PiArrowsClockwise,
   PiEnvelopeSimple,
+  PiFingerprint,
   PiGear,
   PiGlobe,
   PiNotePencil,
@@ -51,6 +52,7 @@ export const settingsTabIcons: Record<
   labels: PiTag,
   signatures: PiSignature,
   preferences: PiSlidersHorizontal,
+  security: PiFingerprint,
   updates: PiArrowsClockwise
 };
 
@@ -61,6 +63,7 @@ export const settingsTabLabels: Record<SettingsTabId, string> = {
   labels: "Labels",
   signatures: "Signatures",
   preferences: "Preferences",
+  security: "Sign-in",
   updates: "Updates"
 };
 

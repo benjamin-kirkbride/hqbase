@@ -136,6 +136,7 @@ export function UserSettings({
         pending={lifecycleAction !== null && pendingAction === lifecycleAction.user.id}
         onChanged={onChanged}
         onClose={() => setLifecycleAction(null)}
+        onCredential={setCredential}
         onPendingChange={(pending) =>
           setPendingAction(pending && lifecycleAction ? lifecycleAction.user.id : null)
         }

@@ -35,3 +35,7 @@ export async function removeUser(id: string): Promise<void> {
 export async function restoreUser(id: string): Promise<void> {
   await apiPost(`/api/users/${id}/restore`);
 }
+
+export async function resetUserSignIn(id: string): Promise<{ temporaryPassword: string }> {
+  return apiPost<{ temporaryPassword: string }>(`/api/users/${id}/reset-sign-in`);
+}

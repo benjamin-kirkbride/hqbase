@@ -7,4 +7,5 @@ export type CurrentUser = {
   role: WorkspaceRole;
   defaultFromMailboxId: string | null;
   passwordSetupRequired: boolean;
+  passkeyEnrollmentRequired?: boolean;
 };

@@ -32,6 +32,7 @@ const settingsLabels: Record<(typeof settingsTabs)[number], string> = {
   labels: "Labels",
   mailboxes: "Mailboxes",
   preferences: "Preferences",
+  security: "Sign-in",
   signatures: "Signatures",
   updates: "Updates",
   users: "People"

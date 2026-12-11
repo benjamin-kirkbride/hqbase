@@ -3,6 +3,7 @@ import {
   PiArrowCounterClockwise,
   PiDotsThree,
   PiEnvelope,
+  PiFingerprint,
   PiKey,
   PiUserMinus
 } from "react-icons/pi";
@@ -26,15 +27,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { PasskeyConfirmButton } from "@/features/passkeys/reauthentication-dialog";
 import {
   getRecentAuthentication,
   reauthenticate
 } from "@/features/settings/cloudflare-authorization-api";
-import { removeUser, restoreUser } from "./api";
+import { removeUser, resetUserSignIn, restoreUser } from "./api";
 import type { WorkspaceRole, WorkspaceUser } from "./types";
 
 export type UserLifecycleAction = {
-  kind: "remove" | "restore";
+  kind: "remove" | "restore" | "reset";
   user: WorkspaceUser;
 };
 
@@ -81,6 +83,19 @@ export function UserActions({
             <DropdownMenuSeparator />
           </>
         ) : null}
+        {!user.banned && user.id !== currentUser.id ? (
+          <>
+            <DropdownMenuItem
+              className="gap-2 data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+              disabled={ownerActionBlocked}
+              onSelect={() => onLifecycleAction("reset")}
+            >
+              <PiFingerprint aria-hidden="true" />
+              Reset sign-in
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {user.banned ? (
           <DropdownMenuItem
             className="gap-2 data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
@@ -110,12 +125,14 @@ export function UserLifecycleDialog({
   pending,
   onChanged,
   onClose,
+  onCredential,
   onPendingChange
 }: {
   action: UserLifecycleAction | null;
   pending: boolean;
   onChanged: () => void;
   onClose: () => void;
+  onCredential?: (credential: { email: string; password: string }) => void;
   onPendingChange: (pending: boolean) => void;
 }): React.ReactElement {
   const [authentication, setAuthentication] = React.useState<"checking" | "recent" | "stale">(
@@ -149,12 +166,17 @@ export function UserLifecycleDialog({
     setError(null);
     try {
       if (passwordToConfirm) await reauthenticate(passwordToConfirm);
-      if (action.kind === "remove") await removeUser(action.user.id);
+      if (action.kind === "reset") {
+        const result = await resetUserSignIn(action.user.id);
+        onCredential?.({ email: action.user.email, password: result.temporaryPassword });
+      } else if (action.kind === "remove") await removeUser(action.user.id);
       else await restoreUser(action.user.id);
       toast.success(
         action.kind === "remove"
           ? `${action.user.name} was removed.`
-          : `${action.user.name} was restored.`
+          : action.kind === "reset"
+            ? `Sign-in was reset for ${action.user.name}.`
+            : `${action.user.name} was restored.`
       );
       onClose();
       onChanged();
@@ -165,7 +187,12 @@ export function UserLifecycleDialog({
     }
   }
 
-  const verb = action?.kind === "restore" ? "restore" : "remove";
+  const verb =
+    action?.kind === "restore"
+      ? "restore"
+      : action?.kind === "reset"
+        ? "reset sign-in for"
+        : "remove";
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="w-[min(92vw,520px)]">
@@ -206,13 +233,18 @@ export function UserLifecycleDialog({
                     Cancel
                   </Button>
                 </DialogClose>
+                <PasskeyConfirmButton
+                  disabled={pending}
+                  onConfirmed={() => runAction()}
+                  onError={setError}
+                />
                 <Button
                   disabled={pending}
                   type="submit"
                   variant={verb === "remove" ? "destructive" : "default"}
                 >
                   {pending ? <Spinner data-icon="inline-start" /> : null}
-                  Sign in and {verb}
+                  Sign in and {action?.kind === "reset" ? "reset" : verb}
                 </Button>
               </DialogFooter>
             </form>
@@ -220,9 +252,22 @@ export function UserLifecycleDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{verb === "remove" ? "Remove person?" : "Restore person?"}</DialogTitle>
+              <DialogTitle>
+                {action?.kind === "reset"
+                  ? "Reset sign-in?"
+                  : verb === "remove"
+                    ? "Remove person?"
+                    : "Restore person?"}
+              </DialogTitle>
               <DialogDescription>
-                {verb === "remove" ? (
+                {action?.kind === "reset" ? (
+                  <>
+                    This removes all passkeys of {action.user.name}, ends their sessions and
+                    connected-app access, and turns password sign-in on with a new temporary
+                    password. If the workspace requires passkeys, they add a new passkey after they
+                    sign in.
+                  </>
+                ) : verb === "remove" ? (
                   <>
                     This ends {action?.user.name}&apos;s sessions and connected-app access, stops
                     notifications, and removes mailbox access. Mail and account history stay
@@ -254,9 +299,11 @@ export function UserLifecycleDialog({
                 ) : null}
                 {authentication === "checking"
                   ? "Checking sign-in…"
-                  : verb === "remove"
-                    ? "Remove person"
-                    : "Restore person"}
+                  : action?.kind === "reset"
+                    ? "Reset sign-in"
+                    : verb === "remove"
+                      ? "Remove person"
+                      : "Restore person"}
               </Button>
             </DialogFooter>
           </>

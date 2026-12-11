@@ -7,6 +7,7 @@ import { MailboxSettings } from "@/features/mailboxes/mailbox-settings";
 import type { Mailbox } from "@/features/mailboxes/types";
 import { NotificationSettings } from "@/features/notifications/notification-settings";
 import type { NotificationController } from "@/features/notifications/types";
+import { SecuritySettings } from "@/features/passkeys/security-settings";
 import { InterfaceSettings } from "@/features/settings/interface-settings";
 import type { SetupStatus } from "@/features/setup/types";
 import { SignatureSettings } from "@/features/signatures/signature-settings";
@@ -92,6 +93,7 @@ export function SettingsPage({
             <NotificationSettings notifications={notifications} />
           </div>
         ) : null}
+        {activeTab === "security" ? <SecuritySettings canManage={canManage} /> : null}
         {activeTab === "labels" ? (
           <LabelSettings canManage={canManage} labels={labels} onChanged={onLabelsChanged} />
         ) : null}

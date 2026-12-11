@@ -21,6 +21,7 @@ import { listDeletedMailboxes, listMailboxes } from "@/features/mailboxes/api";
 import type { Mailbox } from "@/features/mailboxes/types";
 import { useMailSync } from "@/features/messages/use-mail-sync";
 import { mailDocumentTitle } from "@/features/notifications/unread";
+import { PasskeyEnrollmentPage } from "@/features/passkeys/passkey-enrollment-page";
 import { type GlobalSearchResult, globalSearchResultPath } from "@/features/search/types";
 import { getSetupStatus } from "@/features/setup/api";
 import { SetupPage } from "@/features/setup/setup-page";
@@ -62,14 +63,14 @@ export function App(): React.ReactElement {
             ? "drafts"
             : route.folder;
   const settingsTab: SettingsTabId = route.kind === "settings" ? route.tab : "mailboxes";
-  const currentUserId = user?.passwordSetupRequired ? null : (user?.id ?? null);
+  const signInIncomplete = Boolean(user?.passwordSetupRequired || user?.passkeyEnrollmentRequired);
+  const currentUserId = signInIncomplete ? null : (user?.id ?? null);
   const draftState = useDrafts(currentUserId);
   const contentMailboxes = React.useMemo(
     () => mailboxes.filter((mailbox) => mailbox.accessLevel !== null),
     [mailboxes]
   );
-  const canManageUpdates =
-    !user?.passwordSetupRequired && (user?.role === "owner" || user?.role === "admin");
+  const canManageUpdates = !signInIncomplete && (user?.role === "owner" || user?.role === "admin");
   const updateMonitor = useUpdateMonitor(canManageUpdates);
   const mailSync = useMailSync({
     activeFolder,
@@ -123,7 +124,7 @@ export function App(): React.ReactElement {
 
       const currentUser = await getCurrentUser();
       setUser(currentUser);
-      if (currentUser.passwordSetupRequired) return;
+      if (currentUser.passwordSetupRequired || currentUser.passkeyEnrollmentRequired) return;
       await loadWorkspace(currentUser);
     } catch {
       setUser(null);
@@ -136,7 +137,9 @@ export function App(): React.ReactElement {
     if (!currentUserId) return;
     const currentUser = await getCurrentUser();
     setUser(currentUser);
-    if (!currentUser.passwordSetupRequired) await loadWorkspace(currentUser);
+    if (!currentUser.passwordSetupRequired && !currentUser.passkeyEnrollmentRequired) {
+      await loadWorkspace(currentUser);
+    }
   }, [currentUserId, loadWorkspace]);
   const refreshRealtimeState = React.useCallback(
     async (hardRefresh = false) => {
@@ -267,10 +270,13 @@ export function App(): React.ReactElement {
     );
   }
 
-  if (user.passwordSetupRequired) {
+  if (signInIncomplete) {
+    const SignInStep = user.passkeyEnrollmentRequired
+      ? PasskeyEnrollmentPage
+      : TemporaryPasswordSetupPage;
     return (
       <>
-        <TemporaryPasswordSetupPage
+        <SignInStep
           user={user}
           onComplete={() => void reload()}
           onSignedOut={() => setUser(null)}

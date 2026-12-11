@@ -10,6 +10,7 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PasskeyConfirmButton } from "@/features/passkeys/reauthentication-dialog";
 import { getRecentAuthentication, reauthenticate } from "./cloudflare-authorization-api";
 
 export function CloudflareAuthorizationDialog({
@@ -122,6 +123,16 @@ export function CloudflareAuthorizationFlow({
       error={error}
       layout={layout}
       password={password}
+      passkeyAction={
+        <PasskeyConfirmButton
+          disabled={pending}
+          onConfirmed={() => {
+            onAuthorize?.();
+            window.location.assign(authorizeHref);
+          }}
+          onError={setError}
+        />
+      }
       pending={pending}
       onPasswordChange={setPassword}
       onSubmit={(event) => void confirmPassword(event)}
@@ -165,6 +176,7 @@ export function CloudflareReauthenticationForm({
   error,
   layout,
   password,
+  passkeyAction,
   pending,
   onPasswordChange,
   onSubmit
@@ -173,6 +185,7 @@ export function CloudflareReauthenticationForm({
   error: string | null;
   layout: "dialog" | "inline";
   password: string;
+  passkeyAction?: React.ReactNode;
   pending: boolean;
   onPasswordChange: (value: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
@@ -220,14 +233,18 @@ export function CloudflareReauthenticationForm({
                 Cancel
               </Button>
             </DialogClose>
+            {passkeyAction}
             <Button disabled={pending} type="submit">
               {pending ? "Signing in…" : "Sign in and continue"}
             </Button>
           </DialogFooter>
         ) : (
-          <Button className="self-start" disabled={pending} type="submit">
-            {pending ? "Signing in…" : "Sign in and continue"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={pending} type="submit">
+              {pending ? "Signing in…" : "Sign in and continue"}
+            </Button>
+            {passkeyAction}
+          </div>
         )}
       </form>
     </>

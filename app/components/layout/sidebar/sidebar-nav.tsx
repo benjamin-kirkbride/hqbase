@@ -23,7 +23,7 @@ import { isModifiedNavigation } from "./sidebar-helpers";
 const settingsGroups = [
   { label: "Workspace", tabs: ["mailboxes", "domains", "users"] },
   { label: "Mail", tabs: ["labels", "signatures"] },
-  { label: "Personal", tabs: ["preferences"] },
+  { label: "Personal", tabs: ["preferences", "security"] },
   { label: "System", tabs: ["updates"] }
 ] as const satisfies ReadonlyArray<{ label: string; tabs: readonly SettingsTabId[] }>;
 

@@ -24,6 +24,7 @@ export const settingsTabs = [
   "labels",
   "signatures",
   "preferences",
+  "security",
   "updates"
 ] as const;
 

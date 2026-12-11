@@ -1,7 +1,15 @@
 import * as React from "react";
+import { PiFingerprint } from "react-icons/pi";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  browserSupportsWebAuthn,
+  browserSupportsWebAuthnAutofill,
+  cancelPasskeyPrompt,
+  PasskeyCancelledError,
+  signInWithPasskey
+} from "@/features/passkeys/api";
 import { signIn } from "./api";
 import { authenticationPath, safeAuthenticationReturnPath } from "./password-recovery";
 import { ProductAttribution } from "./password-shell";
@@ -14,6 +22,7 @@ export function LoginPage({ onLogin }: LoginPageProps): React.ReactElement {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [isPending, setIsPending] = React.useState(false);
+  const [passkeysSupported] = React.useState(() => browserSupportsWebAuthn());
   const currentPath =
     typeof window === "undefined"
       ? "/"
@@ -26,16 +35,56 @@ export function LoginPage({ onLogin }: LoginPageProps): React.ReactElement {
     )
   );
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsPending(true);
-    try {
-      const redirectUrl = await signIn(email, password);
+  const finishSignIn = React.useCallback(
+    (redirectUrl: string | null) => {
       if (redirectUrl) {
         window.location.assign(redirectUrl);
         return;
       }
       onLogin();
+    },
+    [onLogin]
+  );
+
+  // Let the browser offer saved passkeys in the email field.
+  React.useEffect(() => {
+    if (!passkeysSupported) return;
+    let active = true;
+    void browserSupportsWebAuthnAutofill().then(async (autofill) => {
+      if (!active || !autofill) return;
+      try {
+        const redirectUrl = await signInWithPasskey({ autoFill: true });
+        if (active) finishSignIn(redirectUrl);
+      } catch (error) {
+        if (active && !(error instanceof PasskeyCancelledError)) {
+          toast.error(error instanceof Error ? error.message : "Passkey sign-in failed.");
+        }
+      }
+    });
+    return () => {
+      active = false;
+      cancelPasskeyPrompt();
+    };
+  }, [finishSignIn, passkeysSupported]);
+
+  async function handlePasskeySignIn() {
+    setIsPending(true);
+    try {
+      finishSignIn(await signInWithPasskey());
+    } catch (error) {
+      if (!(error instanceof PasskeyCancelledError)) {
+        toast.error(error instanceof Error ? error.message : "Passkey sign-in failed.");
+      }
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsPending(true);
+    try {
+      finishSignIn(await signIn(email, password));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Sign in failed.");
     } finally {
@@ -63,7 +112,7 @@ export function LoginPage({ onLogin }: LoginPageProps): React.ReactElement {
             >
               Login email
               <Input
-                autoComplete="email"
+                autoComplete="username webauthn"
                 className="bg-background shadow-none"
                 id="login-email"
                 onChange={(event) => setEmail(event.target.value)}
@@ -100,6 +149,18 @@ export function LoginPage({ onLogin }: LoginPageProps): React.ReactElement {
             >
               {isPending ? "Signing in" : "Continue"}
             </Button>
+            {passkeysSupported ? (
+              <Button
+                className="h-11 rounded-full"
+                disabled={isPending}
+                onClick={() => void handlePasskeySignIn()}
+                type="button"
+                variant="outline"
+              >
+                <PiFingerprint aria-hidden="true" data-icon="inline-start" />
+                Sign in with a passkey
+              </Button>
+            ) : null}
           </form>
         </section>
         <ProductAttribution />
