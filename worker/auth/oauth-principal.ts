@@ -6,7 +6,7 @@ import type { WorkspaceRole } from "../lib/validation";
 import { workspaceRoleSchema } from "../lib/validation";
 
 import { hashOAuthToken } from "./oauth-token";
-import { isPasswordSetupRequired } from "./password-setup";
+import { readSignInGate } from "./passkey-state";
 
 const accessTokenPrefix = "hqb_access_";
 
@@ -74,7 +74,10 @@ export async function authenticateOAuthBearer(
       throw new OAuthBearerError();
     }
   }
-  if (await isPasswordSetupRequired(env.DB, row.userId)) {
+  // A token gives no more access than a browser session. A person who must replace a temporary
+  // password or add a passkey cannot use mail through an OAuth client first.
+  const gate = await readSignInGate(env.DB, row.userId);
+  if (gate.passwordSetupRequired || gate.passkeyEnrollmentRequired) {
     throw new OAuthBearerError();
   }
 

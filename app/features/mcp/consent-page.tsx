@@ -63,9 +63,14 @@ export function OAuthConsentPage(): React.ReactElement {
       });
       const payload = await response
         .clone()
-        .json<{ url?: unknown }>()
+        .json<{ url?: unknown; error?: { message?: unknown } }>()
         .catch(() => null);
-      if (!response.ok) throw new Error("Authorization could not be completed.");
+      if (!response.ok) {
+        const message = payload?.error?.message;
+        throw new Error(
+          typeof message === "string" ? message : "Authorization could not be completed."
+        );
+      }
       const redirectUrl = typeof payload?.url === "string" ? payload.url : response.url;
       window.location.assign(redirectUrl);
     } catch (cause) {

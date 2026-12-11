@@ -76,6 +76,12 @@ describe("workspace passkey policy", () => {
     const blocked = await member.browser.fetch("/api/mailboxes");
     expect(blocked.status).toBe(403);
     await expect(errorCode(blocked)).resolves.toBe("PASSKEY_ENROLLMENT_REQUIRED");
+    const consent = await member.browser.fetch("/api/auth/oauth2/consent", {
+      body: { accept: true, oauth_query: "client_id=any", scope: "mail:read" },
+      method: "POST"
+    });
+    expect(consent.status).toBe(403);
+    await expect(errorCode(consent)).resolves.toBe("PASSKEY_ENROLLMENT_REQUIRED");
     await expect(member.browser.json("/api/me")).resolves.toMatchObject({
       passkeyEnrollmentRequired: true,
       passwordSetupRequired: false

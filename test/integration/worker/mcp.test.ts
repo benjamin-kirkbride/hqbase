@@ -422,6 +422,26 @@ describe("HQBase MCP server", () => {
     }
   });
 
+  it("rejects MCP access while the workspace requires a passkey that the user has not added", async () => {
+    const timestamp = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO app_settings (key, value_json, created_at, updated_at)
+       VALUES ('require_passkeys', 'true', ?, ?)`
+    )
+      .bind(timestamp, timestamp)
+      .run();
+    try {
+      await expect(
+        mcpRequest({ jsonrpc: "2.0", id: 41, method: "tools/list" }, readToken)
+      ).resolves.toMatchObject({ status: 401 });
+    } finally {
+      await env.DB.prepare("DELETE FROM app_settings WHERE key = 'require_passkeys'").run();
+    }
+    await expect(
+      mcpRequest({ jsonrpc: "2.0", id: 42, method: "tools/list" }, readToken)
+    ).resolves.toMatchObject({ status: 200 });
+  });
+
   it("filters mailbox results through live mailbox grants", async () => {
     const mailboxes = (await callTool("list_mailboxes", {}, readToken)) as Array<{
       address: string;

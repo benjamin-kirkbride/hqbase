@@ -8,6 +8,7 @@ import {
 } from "../auth/device-authorization";
 import { MailApiAuthError, mailApiChallenge } from "../auth/mail-api";
 import { withMcpOfflineAccess } from "../auth/mcp-offline-access";
+import { requireAuthContext } from "../auth/session";
 import { agentManagementRoutes } from "../features/agents/routes";
 import { auditRoutes } from "../features/audit/routes";
 import { contactRoutes } from "../features/contacts/routes";
@@ -134,6 +135,19 @@ apiRoutes.all("/api/auth/*", async (c) => {
   // route, so blocking it here does not affect them.
   if (pathname.startsWith("/api/auth/admin/")) {
     return c.json(errorBody("FORBIDDEN", "This endpoint is not available directly."), 403);
+  }
+
+  // HQBase changes a password only through /api/me/password, which calls Better Auth in-process.
+  // A direct call would let a password that has password sign-in turned off still create a fresh
+  // session, because change-password replaces the session.
+  if (pathname === "/api/auth/change-password") {
+    return c.json(errorBody("FORBIDDEN", "This endpoint is not available directly."), 403);
+  }
+
+  // OAuth consent gives a client the same mail access as the person. Apply the same sign-in
+  // requirements as the app before Better Auth records the consent.
+  if (pathname === "/api/auth/oauth2/consent" && c.req.method === "POST") {
+    await requireAuthContext(c.env, c.req.raw);
   }
 
   // The passkey plugin endpoints run only through /api/passkeys, which adds HQBase session,

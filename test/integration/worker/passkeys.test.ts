@@ -144,6 +144,17 @@ describe("passkeys", () => {
     expect(rightPassword.status).toBe(wrongPassword.status);
     expect(await rightPassword.json()).toEqual(await wrongPassword.json());
 
+    const changedPassword = await member.browser.fetch("/api/auth/change-password", {
+      body: {
+        currentPassword: password,
+        newPassword: "new-password-123",
+        revokeOtherSessions: true
+      },
+      method: "POST"
+    });
+    expect(changedPassword.status).toBe(403);
+    expect((await member.browser.fetch("/api/passkeys")).status).toBe(200);
+
     const reauthenticated = await member.browser.fetch("/api/sessions/reauthenticate", {
       body: { password },
       method: "POST"
