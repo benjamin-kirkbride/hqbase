@@ -97,11 +97,11 @@ export async function createAuthenticationResponse(
   };
 }
 
-function clientData(type: string, challenge: string, origin: string): Uint8Array {
+function clientData(type: string, challenge: string, origin: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
 }
 
-async function sha256(data: Uint8Array): Promise<Uint8Array> {
+async function sha256(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", data));
 }
 
@@ -142,7 +142,7 @@ function header(major: number, length: number): Uint8Array {
   return new Uint8Array([(major << 5) | 25, length >> 8, length & 0xff]);
 }
 
-function concat(...parts: Uint8Array[]): Uint8Array {
+function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;
   for (const part of parts) {

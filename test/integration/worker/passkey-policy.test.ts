@@ -36,6 +36,13 @@ describe("workspace passkey policy", () => {
     expect(denied.status).toBe(403);
     await expect(errorCode(denied)).resolves.toBe("FORBIDDEN");
 
+    const withoutPasskey = await owner.fetch("/api/passkeys/policy", {
+      body: { requirePasskeys: true },
+      method: "PUT"
+    });
+    expect(withoutPasskey.status).toBe(409);
+    await expect(errorCode(withoutPasskey)).resolves.toBe("PASSKEY_REQUIRED");
+
     const admin = await createActiveMember(
       owner,
       "policy-admin@gmail.com",

@@ -46,6 +46,7 @@ passkeySignInRoutes.post("/authentication", async (c) => {
 
 passkeySignInRoutes.post("/reauthentication/options", async (c) => {
   await requireAuthContext(c.env, c.req.raw);
+  await limitByAddress(c.env, c.req.raw, "passkey.options.ip", 120);
   const { data, response } = await callPasskeyEndpoint(
     c.env,
     c.req.raw,
@@ -57,6 +58,7 @@ passkeySignInRoutes.post("/reauthentication/options", async (c) => {
 
 passkeySignInRoutes.post("/reauthentication", async (c) => {
   const auth = await requireAuthContext(c.env, c.req.raw);
+  await limitByAddress(c.env, c.req.raw, "auth.ip", 60);
   const input = parseWith(assertionSchema.omit({ oauth_query: true }), await readJson(c.req.raw));
   const audit = (outcome: "success" | "denied") =>
     recordAudit(c.env.DB, {

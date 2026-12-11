@@ -145,6 +145,13 @@ passkeyRoutes.put("/policy", async (c) => {
   requireRole(auth, ["owner", "admin"]);
   requireRecentSession(auth, undefined, "Sign in again before you change the sign-in policy.");
   const input = parseWith(policySchema, await readJson(c.req.raw));
+  if (input.requirePasskeys && (await readSignInState(c.env.DB, auth.user.id)).passkeyCount === 0) {
+    throw new AppError(
+      "PASSKEY_REQUIRED",
+      "Add your own passkey before you require passkeys for the workspace.",
+      409
+    );
+  }
   await setPasskeyPolicy(c.env.DB, input.requirePasskeys);
   await recordAudit(c.env.DB, {
     correlationId: c.get("correlationId"),
