@@ -39,7 +39,8 @@ export const normalMigrationNames = [
   "0026_domain_disconnect.sql",
   "0027_message_attachment_disposition.sql",
   "0028_draft_labels.sql",
-  "0029_mail_reliability.sql"
+  "0029_mail_reliability.sql",
+  "0030_passkeys.sql"
 ] as const;
 
 export const afterDeployMigrationNames = [

@@ -291,6 +291,46 @@ export const deviceCodes = sqliteTable(
   ]
 );
 
+export const passkeys = sqliteTable(
+  "passkey",
+  {
+    id: text("id").primaryKey().notNull(),
+    name: text("name"),
+    publicKey: text("publicKey").notNull(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialID: text("credentialID").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("deviceType").notNull(),
+    backedUp: integer("backedUp", { mode: "boolean" }).notNull(),
+    transports: text("transports"),
+    createdAt: authDateText("createdAt"),
+    aaguid: text("aaguid")
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    uniqueIndex("passkey_credentialID_uidx").on(table.credentialID)
+  ]
+);
+
+export const userSignInSettings = sqliteTable(
+  "user_sign_in_settings",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    passwordSignInEnabled: integer("password_sign_in_enabled", { mode: "boolean" })
+      .default(true)
+      .notNull(),
+    updatedAt: text("updated_at").notNull()
+  },
+  (table) => [
+    check("user_sign_in_settings_password_check", sql`${table.passwordSignInEnabled} IN (0, 1)`)
+  ]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
   sessions: many(sessions)

@@ -55,6 +55,8 @@ DROP TABLE IF EXISTS push_subscriptions;
 DROP TABLE IF EXISTS message_sender_preferences;
 DROP TABLE IF EXISTS user_mail_preferences;
 DROP TABLE IF EXISTS user_onboarding;
+DROP TABLE IF EXISTS user_sign_in_settings;
+DROP TABLE IF EXISTS passkey;
 DROP TABLE IF EXISTS draft_changes;
 DROP TABLE IF EXISTS update_history;
 DROP TABLE IF EXISTS release_state;

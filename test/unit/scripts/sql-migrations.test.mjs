@@ -42,7 +42,8 @@ const expectedMigrationNames = [
   "0026_domain_disconnect.sql",
   "0027_message_attachment_disposition.sql",
   "0028_draft_labels.sql",
-  "0029_mail_reliability.sql"
+  "0029_mail_reliability.sql",
+  "0030_passkeys.sql"
 ];
 const expectedAfterDeployMigrationNames = [
   "0001_remove_mailbox_alias_storage.sql",
@@ -423,7 +424,28 @@ describe("SQL migration contract", () => {
     const tables = database
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
       .all();
-    expect(tables).toHaveLength(49);
+    expect(tables).toHaveLength(51);
+    expect(tables.map((table) => table.name)).toEqual(
+      expect.arrayContaining(["passkey", "user_sign_in_settings"])
+    );
+    expect(
+      database
+        .prepare("PRAGMA table_info(passkey)")
+        .all()
+        .map((column) => column.name)
+    ).toEqual([
+      "id",
+      "name",
+      "publicKey",
+      "userId",
+      "credentialID",
+      "counter",
+      "deviceType",
+      "backedUp",
+      "transports",
+      "createdAt",
+      "aaguid"
+    ]);
     expect(tables.map((table) => table.name)).not.toContain("mailbox_addresses");
 
     const mailboxColumns = database.prepare("PRAGMA table_info(mailboxes)").all();
@@ -574,6 +596,36 @@ describe("SQL migration contract", () => {
     expect(applyMigration(database, migrationNamed(migrations, "0029_mail_reliability.sql"))).toBe(
       true
     );
+    expect(applyMigration(database, migrationNamed(migrations, "0030_passkeys.sql"))).toBe(true);
+    expect(database.prepare("SELECT COUNT(*) AS count FROM user_sign_in_settings").get()).toEqual({
+      count: 0
+    });
+    database
+      .prepare(
+        `INSERT INTO passkey (
+           id, name, publicKey, userId, credentialID, counter, deviceType, backedUp, createdAt
+         ) VALUES ('pk_upgrade', 'Upgrade key', 'public-key', 'usr_upgrade', 'credential-upgrade',
+           0, 'multiDevice', 1, '2026-08-23T12:03:00.000Z')`
+      )
+      .run();
+    expect(() =>
+      database
+        .prepare(
+          `INSERT INTO passkey (
+             id, publicKey, userId, credentialID, counter, deviceType, backedUp
+           ) VALUES ('pk_duplicate', 'public-key', 'usr_upgrade', 'credential-upgrade', 0,
+             'singleDevice', 0)`
+        )
+        .run()
+    ).toThrow(/UNIQUE/);
+    expect(() =>
+      database
+        .prepare(
+          `INSERT INTO user_sign_in_settings (user_id, password_sign_in_enabled, updated_at)
+           VALUES ('usr_upgrade', 2, '2026-08-23T12:03:00.000Z')`
+        )
+        .run()
+    ).toThrow(/CHECK/);
     database
       .prepare("UPDATE draft_attachments SET content_id = ? WHERE id = 'att_upgrade'")
       .run("att_upgrade@hqbase.invalid");
@@ -823,8 +875,12 @@ describe("SQL migration contract", () => {
         "d1_migrations_after_deploy"
       )
     ).toBe(false);
+    expect(
+      database.prepare("SELECT id, userId FROM passkey WHERE id = 'pk_upgrade'").get()
+    ).toEqual({ id: "pk_upgrade", userId: "usr_upgrade" });
+    expect(applyMigration(database, migrationNamed(migrations, "0030_passkeys.sql"))).toBe(false);
     expect(database.prepare("SELECT count(*) AS count FROM d1_migrations").get()).toEqual({
-      count: 29
+      count: 30
     });
     expect(
       database.prepare("SELECT count(*) AS count FROM d1_migrations_after_deploy").get()
